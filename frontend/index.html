@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#122a26">
-  <meta name="description" content="A local-first solar planning agent for homes and data centres. Forecast demand, estimate solar supply and understand grid emissions.">
+  <meta name="description" content="A FastAPI-powered solar planning agent for homes and data centres. Forecast demand, estimate solar supply and understand grid emissions.">
   <title>Solara — Solar Operations Agent</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
@@ -18,7 +18,7 @@
         <span class="brand-divider" aria-hidden="true"></span>
         <span class="brand-product">ENERGY OPERATIONS</span>
       </a>
-      <div class="privacy-badge"><span class="status-dot"></span> LOCAL · PRIVATE · NO HARDWARE CONTROL</div>
+      <div class="privacy-badge"><span class="status-dot"></span> FASTAPI POWERED · NO HARDWARE CONTROL</div>
     </header>
 
     <main>
@@ -95,9 +95,9 @@
                 <p class="section-kicker">HISTORICAL NETWORK CONSUMPTION</p>
                 <h3>Give the agent a load history</h3>
               </div>
-              <span class="privacy-lock" title="Files are read locally in your browser" aria-label="CSV data stays in this browser">LOCAL ONLY</span>
+              <span class="privacy-lock" title="Daily history is sent to this app's FastAPI service" aria-label="CSV history is processed by the FastAPI backend">API PROCESSED</span>
             </div>
-            <p class="ingest-copy">Import interval readings or add a daily total. CSV rows are grouped by date in your browser and are never uploaded.</p>
+            <p class="ingest-copy">Import interval readings or add a daily total. CSV rows are grouped by date in your browser, then sent to the FastAPI backend for analysis.</p>
             <div class="ingest-actions">
               <label class="button button-outline file-button" for="history-file">
                 <span aria-hidden="true">↑</span> Import history CSV
@@ -129,7 +129,7 @@
 
           <div class="privacy-note">
             <span aria-hidden="true">ⓘ</span>
-            <span>Planning support only. No live meter, utility, battery, or data-centre control is connected.</span>
+            <span>History is sent to the FastAPI service hosting this app. Planning support only; no live meter, utility, battery, or data-centre control is connected.</span>
           </div>
         </section>
 
@@ -257,7 +257,7 @@
     </main>
 
     <footer class="footer">
-      <span>SOLELY IN-BROWSER ANALYSIS · NOTHING LEAVES THIS PAGE</span>
+      <span>FASTAPI-POWERED ANALYSIS · HISTORY SENT TO THE HOSTING SERVICE</span>
       <span>FORECASTS ARE ESTIMATES, NOT GUARANTEES</span>
     </footer>
   </div>

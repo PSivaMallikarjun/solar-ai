@@ -45,6 +45,7 @@ const profiles = {
 
 let activeProfile = "datacenter";
 let profileSettings = structuredClone(profileDefaults);
+let analysisRequestId = 0;
 
 const formatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const decimalFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -104,7 +105,7 @@ function setInputError(message) {
   error.hidden = !message;
 }
 
-function clearForecast() {
+function clearForecast(message = "Correct the highlighted site inputs to run the forecast.") {
   for (const id of ["metric-demand", "metric-solar", "metric-grid", "metric-emissions"]) {
     $(id).textContent = "—";
   }
@@ -117,11 +118,11 @@ function clearForecast() {
   $("legend-solar-value").textContent = "—";
   $("legend-grid-value").textContent = "—";
   $("surplus-label").textContent = "— surplus";
-  $("agent-intro").textContent = "Correct the highlighted site inputs to run the forecast.";
+  $("agent-intro").textContent = message;
   $("agent-summary").replaceChildren();
   $("recommendation-list").replaceChildren();
-  $("model-selection").textContent = "Correct the highlighted site inputs to run the forecast.";
-  $("estimate-footnote").textContent = "Forecast paused until site inputs are valid.";
+  $("model-selection").textContent = message;
+  $("estimate-footnote").textContent = message;
   $("analysis-stamp").textContent = "Forecast paused";
   $("agent-state-text").textContent = "INPUTS NEEDED";
   $("agent-state").classList.add("needs-input");
@@ -134,10 +135,6 @@ function formatNumber(value) {
 
 function formatPrecise(value) {
   return Number.isFinite(value) ? decimalFormatter.format(value) : "—";
-}
-
-function mean(values) {
-  return values.length ? values.reduce((total, value) => total + value, 0) / values.length : 0;
 }
 
 function readSettings() {
@@ -187,77 +184,8 @@ function showProfile(profile) {
   analyze();
 }
 
-function averageForecast(history) {
-  return mean(history.slice(-7).map((row) => row.consumption));
-}
-
-function weekdayForecast(history, targetDate) {
-  const weekday = new Date(`${targetDate}T12:00:00`).getDay();
-  const matches = history
-    .filter((row) => new Date(`${row.date}T12:00:00`).getDay() === weekday)
-    .slice(-4)
-    .map((row) => row.consumption);
-  return matches.length ? mean(matches) : averageForecast(history);
-}
-
-function calculateError(predictions) {
-  if (!predictions.length) return null;
-  const absoluteErrors = predictions.map(({ actual, forecast }) => Math.abs(actual - forecast));
-  const squaredErrors = predictions.map(({ actual, forecast }) => (actual - forecast) ** 2);
-  return {
-    mae: mean(absoluteErrors),
-    rmse: Math.sqrt(mean(squaredErrors)),
-  };
-}
-
-function backtest(history) {
-  if (history.length < 10) return null;
-
-  const holdoutCount = Math.min(7, Math.max(3, Math.ceil(history.length * 0.2)));
-  const firstHoldout = Math.max(7, history.length - holdoutCount);
-  const recentPredictions = [];
-  const weekdayPredictions = [];
-
-  for (let index = firstHoldout; index < history.length; index++) {
-    const observedHistory = history.slice(0, index);
-    const target = history[index];
-    recentPredictions.push({
-      actual: target.consumption,
-      forecast: averageForecast(observedHistory),
-    });
-    weekdayPredictions.push({
-      actual: target.consumption,
-      forecast: weekdayForecast(observedHistory, target.date),
-    });
-  }
-
-  return {
-    count: recentPredictions.length,
-    recent: calculateError(recentPredictions),
-    weekday: calculateError(weekdayPredictions),
-  };
-}
-
-function selectForecastModel(scores) {
-  if (!scores) return "recent";
-  return scores.weekday.mae < scores.recent.mae ? "weekday" : "recent";
-}
-
-function nextDateKey(dateKey) {
-  const date = new Date(`${dateKey}T12:00:00`);
-  date.setDate(date.getDate() + 1);
-  return localDateKey(date);
-}
-
-function findDemandTrend(history) {
-  if (history.length < 14) return null;
-  const previous = mean(history.slice(-14, -7).map((row) => row.consumption));
-  const recent = mean(history.slice(-7).map((row) => row.consumption));
-  if (previous === 0) return null;
-  return ((recent - previous) / previous) * 100;
-}
-
-function analyze() {
+async function analyze() {
+  const requestId = ++analysisRequestId;
   const history = profiles[activeProfile].history.slice().sort((a, b) => a.date.localeCompare(b.date));
   if (!history.length) {
     clearForecast();
@@ -276,51 +204,42 @@ function analyze() {
   }
 
   setInputError("");
-  const scores = backtest(history);
-  const forecastModel = selectForecastModel(scores);
-  const forecastDate = nextDateKey(localDateKey(new Date()));
-  const demand = forecastModel === "weekday"
-    ? weekdayForecast(history, forecastDate)
-    : averageForecast(history);
-  const solar = settings.capacity * settings.sunHours * (settings.efficiency / 100);
-  const directSolar = Math.min(demand, solar);
-  const gridImport = Math.max(0, demand - directSolar);
-  const surplus = Math.max(0, solar - directSolar);
-  const carbonAvoided = directSolar * settings.intensity;
-  const emissions = gridImport * settings.intensity;
-  const costAvoided = directSolar * settings.price;
-  const coverage = demand > 0 ? (directSolar / demand) * 100 : 0;
+  $("agent-state-text").textContent = "ANALYZING";
 
-  renderMetrics({
-    history,
-    scores,
-    forecastModel,
-    forecastDate,
-    demand,
-    solar,
-    directSolar,
-    gridImport,
-    surplus,
-    carbonAvoided,
-    emissions,
-    costAvoided,
-    coverage,
-    settings,
-  });
-  renderHistory(history);
-  renderRecommendations({
-    history,
-    scores,
-    demand,
-    solar,
-    directSolar,
-    gridImport,
-    surplus,
-    carbonAvoided,
-    costAvoided,
-    coverage,
-    settings,
-  });
+  try {
+    const response = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profile: activeProfile,
+        history,
+        settings,
+        hasSolarHistory: profiles[activeProfile].hasSolarHistory,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const detail = Array.isArray(result.detail)
+        ? result.detail.map((issue) => issue.msg).join(" ")
+        : result.detail;
+      throw new Error(detail || "The API rejected the analysis request.");
+    }
+    if (requestId !== analysisRequestId) return;
+
+    renderMetrics(result);
+    renderHistory(result.history, result.trendPct);
+    renderRecommendations(result);
+  } catch (error) {
+    if (requestId !== analysisRequestId) return;
+    clearForecast("The analysis service is unavailable. Start FastAPI using the command in README.md.");
+    $("agent-state-text").textContent = "BACKEND OFFLINE";
+    $("agent-state").setAttribute("aria-label", "Backend unavailable");
+    setInputError(
+      error instanceof TypeError
+        ? "Cannot reach the Solara API. Start the FastAPI server with the run command in README.md."
+        : `Analysis failed: ${error.message}`,
+    );
+  }
 }
 
 function renderMetrics(result) {
@@ -361,7 +280,7 @@ function renderMetrics(result) {
   $("agent-state").setAttribute("aria-label", "Agent ready");
 }
 
-function renderHistory(history) {
+function renderHistory(history, trend) {
   const recent = history.slice(-14);
   drawChart(recent);
 
@@ -379,7 +298,6 @@ function renderHistory(history) {
     table.append(tr);
   }
 
-  const trend = findDemandTrend(history);
   $("trend-label").textContent = trend === null
     ? "Trend — need 14 days"
     : `7-day demand ${trend > 1 ? "↑" : trend < -1 ? "↓" : "→"} ${Math.abs(trend).toFixed(1)}% vs prior week`;
@@ -463,122 +381,21 @@ function appendRecommendation(list, title, detail, tag) {
 }
 
 function renderRecommendations(result) {
-  const {
-    history, scores, demand, solar, directSolar, gridImport, surplus,
-    carbonAvoided, costAvoided, coverage, settings,
-  } = result;
   const list = $("recommendation-list");
   list.replaceChildren();
-  $("agent-intro").textContent = `Here is the ${profiles[activeProfile].label.toLowerCase()} plan based on ${history.length} observed daily readings and your current system inputs.`;
+  $("agent-intro").textContent = `Here is the ${profiles[result.profile].label.toLowerCase()} plan based on ${result.history.length} observed daily readings and your current system inputs.`;
 
   $("agent-summary").replaceChildren();
-  const confidence = scores
-    ? (scores[selectForecastModel(scores)].mae / Math.max(1, demand)) <= 0.08
-      ? "Higher fit"
-      : (scores[selectForecastModel(scores)].mae / Math.max(1, demand)) <= 0.2
-        ? "Moderate fit"
-        : "Low fit"
-    : "Early estimate";
   const summaryValue = document.createElement("strong");
   const summaryLabel = document.createElement("span");
-  summaryValue.textContent = `${formatNumber(carbonAvoided)} kg`;
+  summaryValue.textContent = `${formatNumber(result.carbonAvoided)} kg`;
   summaryLabel.textContent = "potential grid emissions avoided tomorrow";
   const fitBadge = document.createElement("small");
-  fitBadge.textContent = confidence;
+  fitBadge.textContent = result.confidence;
   $("agent-summary").append(summaryValue, summaryLabel, fitBadge);
-
-  if (surplus > 0) {
-    appendRecommendation(
-      list,
-      "Use the solar window",
-      `The estimate leaves ${formatNumber(surplus)} kWh after direct load coverage. Shift flexible compute, cooling, or household appliances into the sunniest hours.`,
-      "SUPPLY",
-    );
-  } else if (coverage >= 45) {
-    appendRecommendation(
-      list,
-      "Align flexible demand with daylight",
-      `Solar could directly cover about ${formatNumber(coverage)}% of tomorrow's demand. Consider scheduling deferrable workloads or appliances around peak production.`,
-      "SCHEDULING",
-    );
-  } else {
-    appendRecommendation(
-      list,
-      "Plan for the grid gap",
-      `Around ${formatNumber(gridImport)} kWh may still come from the grid. Review critical-load backup plans and move flexible use toward the solar window where practical.`,
-      "RELIABILITY",
-    );
+  for (const recommendation of result.recommendations) {
+    appendRecommendation(list, recommendation.title, recommendation.detail, recommendation.tag);
   }
-
-  if (carbonAvoided > 0) {
-    appendRecommendation(
-      list,
-      "Capture the carbon benefit",
-      `Directly used solar could avoid roughly ${formatNumber(carbonAvoided)} kg CO₂e and ${formatPrecise(costAvoided)} tariff units at the grid factor and price you entered.`,
-      "EMISSIONS",
-    );
-  } else {
-    appendRecommendation(
-      list,
-      "Review the grid factor",
-      "The entered emissions factor is zero, so this estimate shows no avoided grid emissions. Confirm the factor with your local electricity provider.",
-      "DATA CHECK",
-    );
-  }
-
-  const trend = findDemandTrend(history);
-  if (trend !== null && trend > 8) {
-    appendRecommendation(
-      list,
-      "Investigate rising demand",
-      `The latest seven observed days average ${trend.toFixed(1)}% above the preceding seven. Check recent workload, cooling, or occupancy changes before scaling supply.`,
-      "DEMAND",
-    );
-  } else if (trend !== null && trend < -8) {
-    appendRecommendation(
-      list,
-      "Keep the lower-load pattern",
-      `Recent demand is down ${Math.abs(trend).toFixed(1)}% against the previous week. Identify the operational changes behind the reduction.`,
-      "DEMAND",
-    );
-  }
-
-  if (settings.battery > 0 && surplus > 0) {
-    const storageOpportunity = Math.min(settings.battery, surplus);
-    appendRecommendation(
-      list,
-      "Check storage charge headroom",
-      `Up to ${formatNumber(storageOpportunity)} kWh of the forecast surplus could fit within the entered battery capacity. Actual charging depends on state of charge, power limits, and controls.`,
-      "STORAGE",
-    );
-  } else if (settings.battery > 0) {
-    appendRecommendation(
-      list,
-      "Battery contribution is not counted",
-      "The grid estimate excludes battery discharge because current state of charge and dispatch schedule were not provided.",
-      "STORAGE",
-    );
-  }
-
-  const span = (new Date(`${history[history.length - 1].date}T12:00:00`) - new Date(`${history[0].date}T12:00:00`)) / 86_400_000 + 1;
-  if (span > history.length) {
-    appendRecommendation(
-      list,
-      "Some days have no readings",
-      `${span - history.length} calendar day(s) are missing. The forecast uses observed dates only; missing days are not filled or treated as zero.`,
-      "DATA QUALITY",
-    );
-  }
-
-  if (!profiles[activeProfile].hasSolarHistory) {
-    appendRecommendation(
-      list,
-      "Add measured solar output",
-      "Your CSV did not include solar_generation_kwh. Historical solar is shown as zero; the next-day supply estimate uses array size and sun-hours instead.",
-      "DATA QUALITY",
-    );
-  }
-
 }
 
 function parseIsoDate(value) {
