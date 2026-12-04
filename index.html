@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122a26">
+  <meta name="description" content="A local-first solar planning agent for homes and data centres. Forecast demand, estimate solar supply and understand grid emissions.">
+  <title>Solara — Solar Operations Agent</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Solara home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-name">solara<span class="brand-dot">.</span></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-product">ENERGY OPERATIONS</span>
+      </a>
+      <div class="privacy-badge"><span class="status-dot"></span> LOCAL · PRIVATE · NO HARDWARE CONTROL</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> SOLAR + DEMAND INTELLIGENCE</div>
+          <h1>Make every unit<br>of sunshine <em>count.</em></h1>
+          <p>Plan cleaner, steadier power from your own energy history. Built for critical data-centre loads and the homes running on compact solar.</p>
+        </div>
+        <div class="hero-side">
+          <div class="sun-orbit" aria-hidden="true"><span></span><i></i><b></b></div>
+          <p>See what tomorrow<br>could look like.</p>
+          <span class="hero-side-caption">DEMAND · SOLAR · CARBON</span>
+        </div>
+      </section>
+
+      <section class="profile-bar" aria-label="Choose your site type">
+        <div>
+          <p class="section-kicker">PLAN FOR YOUR SITE</p>
+          <p class="profile-caption">Choose a profile to tailor the agent's guidance.</p>
+        </div>
+        <div class="profile-switch" role="group" aria-label="Site profile">
+          <button type="button" class="profile-button active" id="profile-datacenter" aria-pressed="true">
+            <span class="profile-icon" aria-hidden="true">▥</span>
+            <span><strong>Data centre</strong><small>Continuous, critical load</small></span>
+          </button>
+          <button type="button" class="profile-button" id="profile-home" aria-pressed="false">
+            <span class="profile-icon home-icon" aria-hidden="true">⌂</span>
+            <span><strong>Home solar</strong><small>Compact rooftop system</small></span>
+          </button>
+        </div>
+      </section>
+
+      <div class="dashboard-grid">
+        <section class="panel setup-panel" aria-labelledby="setup-title">
+          <div class="panel-heading">
+            <div class="heading-mark" aria-hidden="true">01</div>
+            <div>
+              <p class="section-kicker">SITE CONFIGURATION</p>
+              <h2 id="setup-title">Set your energy inputs</h2>
+            </div>
+          </div>
+
+          <div class="input-grid">
+            <label class="field">
+              <span>Solar array size <small>DC capacity</small></span>
+              <span class="input-wrap"><input id="solar-capacity" type="number" min="0" max="1000000" step="any" value="180" inputmode="decimal"><b>kW</b></span>
+            </label>
+            <label class="field">
+              <span>Peak sun hours <small>Expected for tomorrow</small></span>
+              <span class="input-wrap"><input id="sun-hours" type="number" min="0" max="15" step="0.1" value="4.5" inputmode="decimal"><b>h/day</b></span>
+            </label>
+            <label class="field">
+              <span>System efficiency <small>Panel + inverter derate</small></span>
+              <span class="input-wrap"><input id="system-efficiency" type="number" min="1" max="100" step="1" value="80" inputmode="decimal"><b>%</b></span>
+            </label>
+            <label class="field">
+              <span>Grid carbon intensity <small>Illustrative starting value</small></span>
+              <span class="input-wrap"><input id="grid-intensity" type="number" min="0" max="10" step="0.01" value="0.42" inputmode="decimal"><b>kg/kWh</b></span>
+            </label>
+            <label class="field">
+              <span>Battery capacity <small>Optional storage</small></span>
+              <span class="input-wrap"><input id="battery-capacity" type="number" min="0" max="1000000" step="any" value="500" inputmode="decimal"><b>kWh</b></span>
+            </label>
+            <label class="field">
+              <span>Grid energy price <small>Enter local currency / kWh</small></span>
+              <span class="input-wrap"><input id="grid-price" type="number" min="0" max="1000" step="0.001" value="0.12" inputmode="decimal"><b>/kWh</b></span>
+            </label>
+          </div>
+
+          <div class="data-ingest">
+            <div class="ingest-heading">
+              <div>
+                <p class="section-kicker">HISTORICAL NETWORK CONSUMPTION</p>
+                <h3>Give the agent a load history</h3>
+              </div>
+              <span class="privacy-lock" title="Files are read locally in your browser" aria-label="CSV data stays in this browser">LOCAL ONLY</span>
+            </div>
+            <p class="ingest-copy">Import interval readings or add a daily total. CSV rows are grouped by date in your browser and are never uploaded.</p>
+            <div class="ingest-actions">
+              <label class="button button-outline file-button" for="history-file">
+                <span aria-hidden="true">↑</span> Import history CSV
+                <input id="history-file" type="file" accept=".csv,text/csv" hidden>
+              </label>
+              <button type="button" class="text-button" id="load-sample">Load synthetic demo</button>
+              <button type="button" class="text-button" id="download-template">CSV format</button>
+            </div>
+            <p class="csv-hint"><code>timestamp,consumption_kwh,solar_generation_kwh</code> · Solar column optional · ISO dates</p>
+            <p class="data-message" id="data-message" role="status">Loading demo history…</p>
+
+            <form class="manual-entry" id="manual-entry">
+              <label class="field compact-field">
+                <span>Day</span>
+                <input id="reading-date" type="date" required>
+              </label>
+              <label class="field compact-field">
+                <span>Consumed</span>
+                <span class="input-wrap"><input id="reading-consumption" type="number" min="0" step="any" required inputmode="decimal"><b>kWh</b></span>
+              </label>
+              <label class="field compact-field">
+                <span>Solar generated</span>
+                <span class="input-wrap"><input id="reading-solar" type="number" min="0" step="any" value="0" required inputmode="decimal"><b>kWh</b></span>
+              </label>
+              <button class="button button-dark add-reading" type="submit">Add reading <span aria-hidden="true">+</span></button>
+            </form>
+            <p class="form-error" id="input-error" role="alert" hidden></p>
+          </div>
+
+          <div class="privacy-note">
+            <span aria-hidden="true">ⓘ</span>
+            <span>Planning support only. No live meter, utility, battery, or data-centre control is connected.</span>
+          </div>
+        </section>
+
+        <section class="analysis-column" aria-label="Energy analysis">
+          <section class="panel forecast-panel" aria-labelledby="forecast-title">
+            <div class="panel-heading forecast-heading">
+              <div class="heading-mark" aria-hidden="true">02</div>
+              <div>
+                <p class="section-kicker">NEXT-DAY OUTLOOK <span class="forecast-date" id="forecast-date"></span></p>
+                <h2 id="forecast-title">Your energy balance</h2>
+              </div>
+              <span class="agent-state" id="agent-state" aria-label="Agent ready"><span class="status-dot"></span><span class="agent-state-text" id="agent-state-text">AGENT READY</span></span>
+            </div>
+
+            <div class="metric-grid">
+              <article class="metric-card">
+                <span class="metric-icon demand-icon" aria-hidden="true">↗</span>
+                <p class="metric-label">FORECAST DEMAND</p>
+                <p class="metric-value"><strong id="metric-demand">—</strong><span>kWh</span></p>
+                <p class="metric-foot" id="demand-model">Based on your history</p>
+              </article>
+              <article class="metric-card solar-metric">
+                <span class="metric-icon solar-icon" aria-hidden="true">☼</span>
+                <p class="metric-label">SOLAR SUPPLY</p>
+                <p class="metric-value"><strong id="metric-solar">—</strong><span>kWh</span></p>
+                <p class="metric-foot">Capacity × sun hours × efficiency</p>
+              </article>
+              <article class="metric-card grid-metric">
+                <span class="metric-icon grid-icon" aria-hidden="true">⌁</span>
+                <p class="metric-label">GRID IMPORT</p>
+                <p class="metric-value"><strong id="metric-grid">—</strong><span>kWh</span></p>
+                <p class="metric-foot" id="grid-share">After direct solar use</p>
+              </article>
+              <article class="metric-card carbon-metric">
+                <span class="metric-icon carbon-icon" aria-hidden="true">CO₂</span>
+                <p class="metric-label">GRID EMISSIONS</p>
+                <p class="metric-value"><strong id="metric-emissions">—</strong><span>kg</span></p>
+                <p class="metric-foot" id="carbon-saved">Estimated for the forecast day</p>
+              </article>
+            </div>
+
+            <div class="balance-section">
+              <div class="balance-title">
+                <div><p class="section-kicker">POWER SUPPLY / DEMAND</p><h3>Tomorrow's coverage</h3></div>
+                <span id="coverage-label">—% solar coverage</span>
+              </div>
+              <div class="balance-track" id="balance-track" role="img" aria-label="Forecast demand covered by solar and grid">
+                <span class="balance-solar" id="balance-solar"></span>
+                <span class="balance-grid" id="balance-grid"></span>
+              </div>
+              <div class="balance-legend">
+                <span><i class="legend-solar"></i> Direct solar <strong id="legend-solar-value">—</strong></span>
+                <span><i class="legend-grid"></i> Grid import <strong id="legend-grid-value">—</strong></span>
+                <span class="potential-surplus" id="surplus-label">— surplus</span>
+              </div>
+            </div>
+
+            <div class="estimate-footnote" id="estimate-footnote">
+              Estimates use your inputs and historical data. Battery discharge is excluded until its state of charge and schedule are known.
+            </div>
+          </section>
+
+          <section class="panel history-panel" aria-labelledby="history-title">
+            <div class="panel-heading chart-heading">
+              <div class="heading-mark" aria-hidden="true">03</div>
+              <div>
+                <p class="section-kicker">RECENT HISTORY</p>
+                <h2 id="history-title">Load &amp; solar trend</h2>
+              </div>
+              <span class="history-count" id="history-count">— days</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="history-chart" width="760" height="250" role="img" aria-label="Chart comparing daily energy use and solar generation for recent days"></canvas>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-demand"></i> Energy consumed</span>
+              <span><i class="legend-solar"></i> Solar generated</span>
+              <span id="trend-label" class="trend-label">Trend —</span>
+            </div>
+            <details class="history-table-details">
+              <summary>View recent readings</summary>
+              <div class="table-scroll"><table><thead><tr><th>Date</th><th>Consumed</th><th>Solar</th></tr></thead><tbody id="history-table"></tbody></table></div>
+            </details>
+          </section>
+
+          <section class="panel model-panel" aria-labelledby="model-title">
+            <div class="model-topline">
+              <div>
+                <p class="section-kicker">TRANSPARENT FORECASTING</p>
+                <h2 id="model-title">How Solara reached its forecast</h2>
+              </div>
+              <span class="model-chip">WALK-FORWARD CHECK</span>
+            </div>
+            <p class="model-description">Two simple demand models are compared on the most recent held-out days. The agent selects the one with lower mean absolute error; no future readings enter the test forecasts.</p>
+            <div class="model-comparison">
+              <div class="model-row"><span><strong>Recent-week average</strong><small>Mean of up to 7 latest observed days</small></span><span class="model-error"><b id="mae-average">—</b><small>MAE · kWh</small></span></div>
+              <div class="model-row"><span><strong>Weekday pattern</strong><small>Prior same-weekday values; recent mean fallback</small></span><span class="model-error"><b id="mae-weekday">—</b><small>MAE · kWh</small></span></div>
+            </div>
+            <p class="model-selection" id="model-selection">Add at least 10 daily readings to compare forecasts.</p>
+          </section>
+        </section>
+
+        <section class="panel agent-panel" aria-labelledby="agent-title">
+          <div class="agent-header">
+            <div class="agent-avatar" aria-hidden="true">
+              <span class="avatar-sun"></span>
+              <span class="avatar-leaf"></span>
+            </div>
+            <div>
+              <p class="section-kicker">YOUR ENERGY ADVISOR</p>
+              <h2 id="agent-title">Solara agent</h2>
+            </div>
+            <span class="agent-pulse" aria-label="Agent ready"></span>
+          </div>
+          <p class="agent-intro" id="agent-intro">Based on the forecast, here are the actions with the best opportunity.</p>
+          <div class="agent-summary" id="agent-summary" aria-live="polite"></div>
+          <ol class="recommendation-list" id="recommendation-list"></ol>
+          <div class="agent-disclaimer">
+            <strong>Advisory, not control.</strong>
+            <span>Recommendations are estimates from the values you provide. Confirm electrical, financial, and operational decisions with qualified professionals.</span>
+          </div>
+          <p class="analysis-stamp" id="analysis-stamp">Waiting for inputs</p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>SOLELY IN-BROWSER ANALYSIS · NOTHING LEAVES THIS PAGE</span>
+      <span>FORECASTS ARE ESTIMATES, NOT GUARANTEES</span>
+    </footer>
+  </div>
+</body>
+</html>
